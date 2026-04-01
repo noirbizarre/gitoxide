@@ -20,6 +20,8 @@ pub enum Error {
     InvalidUrl { url: bstr::BString },
     #[error("No host specified in URL")]
     MissingHost,
+    #[error("The repository path '{path}' could be mistaken for a command-line argument")]
+    AmbiguousPath { path: bstr::BString },
     #[error("Failed to read known hosts file at '{path}'")]
     KnownHosts {
         path: std::path::PathBuf,

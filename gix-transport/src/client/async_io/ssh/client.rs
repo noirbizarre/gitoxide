@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bstr::BString;
+use bstr::{BString, ByteSlice};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 use super::{
@@ -219,10 +219,18 @@ fn default_key_paths() -> Vec<std::path::PathBuf> {
 /// Build the service command string to execute on the remote.
 ///
 /// For example: `git-upload-pack '/path/to/repo.git'`
+///
+/// The path is properly shell-escaped using [`gix_quote::single()`] to prevent
+/// injection attacks, and paths starting with `-` are rejected to avoid
+/// ambiguity with command-line arguments.
 fn build_service_command(service: crate::Service, url: &gix_url::Url) -> Result<String, Error> {
     let path = gix_url::expand_path::for_shell(url.path.clone());
-    let path_str = String::from_utf8(path.to_vec()).map_err(|_| Error::InvalidUrl {
+    if path.trim().first() == Some(&b'-') {
+        return Err(Error::AmbiguousPath { path });
+    }
+    let quoted_path = gix_quote::single(path.as_ref());
+    let quoted_path_str = quoted_path.to_str().map_err(|_| Error::InvalidUrl {
         url: url.to_bstring(),
     })?;
-    Ok(format!("{} '{path_str}'", service.as_str()))
+    Ok(format!("{} {quoted_path_str}", service.as_str()))
 }

@@ -11,7 +11,7 @@
 //! # Usage
 //!
 //! The transport is selected when `ssh.variant = native` is configured, or can be used
-//! directly via the [`connect()`] function.
+//! directly via the [`connect()`](crate::client::async_io::ssh::connect()) function.
 //!
 //! # Feature Flag
 //!
