@@ -221,6 +221,13 @@ async-network-client-async-std = [
     "async-network-client",
     "gix-transport/async-std",
 ]
+## Stacks with `async-network-client` to provide a pure Rust SSH transport using the `russh` crate, making the `ssh://` transport available.
+## This enables connecting to SSH remotes without requiring an external `ssh` binary.
+## Requires a `tokio` runtime.
+async-native-ssh = [
+    "async-network-client",
+    "gix-transport/async-native-ssh",
+]
 ## Make `gix-protocol` available along with a blocking client, providing access to the `file://`, `git://` and `ssh://` transports.
 blocking-network-client = [
     "gix-protocol/blocking-client",

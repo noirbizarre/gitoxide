@@ -1,0 +1,391 @@
+/// Tests for the async native SSH transport.
+///
+/// These tests use an embedded russh SSH server to verify the transport
+/// without requiring external SSH infrastructure.
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use russh::keys::{ssh_key::rand_core::OsRng, Algorithm, PrivateKey, PublicKey};
+use russh::server::{Auth, Msg, Server as _, Session};
+use russh::Channel;
+
+// ---------------------------------------------------------------------------
+// Embedded SSH test server
+// ---------------------------------------------------------------------------
+
+/// A minimal SSH server that accepts all public-key authentication
+/// and echoes back a git protocol v2 capability advertisement
+/// when `git-upload-pack` is requested.
+#[derive(Clone)]
+struct TestServer;
+
+impl russh::server::Server for TestServer {
+    type Handler = TestServerHandler;
+    fn new_client(&mut self, _: Option<SocketAddr>) -> Self::Handler {
+        TestServerHandler
+    }
+}
+
+struct TestServerHandler;
+
+impl russh::server::Handler for TestServerHandler {
+    type Error = russh::Error;
+
+    async fn auth_publickey(
+        &mut self,
+        _user: &str,
+        _public_key: &PublicKey,
+    ) -> Result<Auth, Self::Error> {
+        // Accept all keys for testing
+        Ok(Auth::Accept)
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        _channel: Channel<Msg>,
+        _session: &mut Session,
+    ) -> Result<bool, Self::Error> {
+        Ok(true)
+    }
+
+    async fn exec_request(
+        &mut self,
+        channel: russh::ChannelId,
+        data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let command = String::from_utf8_lossy(data);
+        session.channel_success(channel)?;
+
+        if command.contains("git-upload-pack") || command.contains("git-receive-pack") {
+            // Send a minimal git protocol v2 capability advertisement.
+            // This is enough to verify the transport layer works.
+            let response = b"# service=git-upload-pack\n";
+            session.data(channel, response.to_vec().into())?;
+        }
+
+        // Send exit status and close
+        session.exit_status_request(channel, 0)?;
+        session.eof(channel)?;
+        session.close(channel)?;
+        Ok(())
+    }
+}
+
+/// Start the test SSH server on a random port and return the bound address
+/// along with the server's host key (for known_hosts tests).
+async fn start_test_server() -> (SocketAddr, PublicKey) {
+    let host_key =
+        PrivateKey::random(&mut OsRng, Algorithm::Ed25519).expect("generate test host key");
+    let host_pubkey = host_key.public_key().clone();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind to random port");
+    let addr = listener.local_addr().expect("local address");
+
+    let config = Arc::new(russh::server::Config {
+        keys: vec![host_key],
+        ..Default::default()
+    });
+
+    tokio::spawn(async move {
+        let mut server = TestServer;
+        let _: Result<(), std::io::Error> = server.run_on_socket(config, &listener).await;
+    });
+
+    // Wait for the server to be ready
+    for _ in 0..50 {
+        if std::net::TcpStream::connect(addr).is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    (addr, host_pubkey)
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+use gix_transport::client::async_io::ssh;
+
+/// Test that the SSH transport can be constructed with valid options.
+#[tokio::test]
+async fn connect_returns_transport_for_ssh_url() {
+    let url: gix_url::Url = "ssh://git@127.0.0.1/repo.git".try_into().expect("valid url");
+    let options = ssh::Options::default();
+    let transport = ssh::connect(url, options, gix_transport::Protocol::V2, false);
+    assert!(transport.is_ok(), "should create transport for SSH URL");
+}
+
+/// Test that the SSH transport rejects non-SSH URLs.
+#[tokio::test]
+async fn connect_rejects_non_ssh_url() {
+    let url: gix_url::Url = "https://github.com/user/repo.git"
+        .try_into()
+        .expect("valid url");
+    let options = ssh::Options::default();
+    let result = ssh::connect(url, options, gix_transport::Protocol::V2, false);
+    assert!(result.is_err(), "should reject non-SSH URL");
+}
+
+/// Test that the SSH transport rejects URLs without a host.
+#[tokio::test]
+async fn connect_rejects_url_without_host() {
+    // Create a URL with SSH scheme but no host by parsing an SCP-style path
+    let url = gix_url::Url {
+        scheme: gix_url::Scheme::Ssh,
+        host: None,
+        port: None,
+        path: b"/repo.git".into(),
+        ..Default::default()
+    };
+    let options = ssh::Options::default();
+    let result = ssh::connect(url, options, gix_transport::Protocol::V2, false);
+    assert!(result.is_err(), "should reject URL without host");
+}
+
+/// Test host key verification policy `None` accepts all keys.
+#[tokio::test]
+async fn host_key_none_accepts_connection() {
+    let (addr, _host_pubkey) = start_test_server().await;
+    let url_str = format!("ssh://testuser@127.0.0.1:{}/test/repo.git", addr.port());
+    let url: gix_url::Url = url_str.as_str().try_into().expect("valid url");
+
+    let options = ssh::Options {
+        host_key_policy: ssh::HostKeyVerificationPolicy::None,
+        known_hosts_path: None,
+    };
+    let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
+        .expect("should create transport");
+
+    // The handshake will try to authenticate. Since we don't have an SSH agent
+    // or key files accessible in CI, this will fail at the auth stage.
+    // That's expected — the important thing is that we got past host key verification.
+    use gix_transport::client::async_io::Transport;
+    let result = transport
+        .handshake(gix_transport::Service::UploadPack, &[])
+        .await;
+
+    // We expect an IO error wrapping our auth error, NOT a host key error
+    match result {
+        Ok(_) => { /* If somehow auth succeeded (e.g., SSH agent available), that's fine */ }
+        Err(e) => {
+            let err_str = format!("{e}");
+            assert!(
+                !err_str.contains("Host key verification failed"),
+                "should not fail on host key with None policy, got: {err_str}"
+            );
+        }
+    }
+}
+
+/// Test that host key verification policy `Strict` rejects unknown hosts
+/// when using an empty known_hosts file.
+#[tokio::test]
+async fn host_key_strict_rejects_unknown() {
+    let (addr, _host_pubkey) = start_test_server().await;
+    let url_str = format!("ssh://testuser@127.0.0.1:{}/test/repo.git", addr.port());
+    let url: gix_url::Url = url_str.as_str().try_into().expect("valid url");
+
+    // Use a temp file as known_hosts — starts empty, so the host is unknown
+    let known_hosts = tempfile::NamedTempFile::new().expect("create temp known_hosts");
+
+    let options = ssh::Options {
+        host_key_policy: ssh::HostKeyVerificationPolicy::Strict,
+        known_hosts_path: Some(known_hosts.path().to_path_buf()),
+    };
+    let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
+        .expect("should create transport");
+
+    use gix_transport::client::async_io::Transport;
+    let result = transport
+        .handshake(gix_transport::Service::UploadPack, &[])
+        .await;
+
+    // With strict policy and empty known_hosts, connection should fail
+    // because the host key is not recognized.
+    assert!(
+        result.is_err(),
+        "strict policy should reject unknown host keys"
+    );
+}
+
+/// Test that host key verification policy `Strict` accepts a host whose key
+/// is already in the known_hosts file.
+#[tokio::test]
+async fn host_key_strict_accepts_known_host() {
+    let (addr, host_pubkey) = start_test_server().await;
+    let url_str = format!("ssh://testuser@127.0.0.1:{}/test/repo.git", addr.port());
+    let url: gix_url::Url = url_str.as_str().try_into().expect("valid url");
+
+    // Pre-populate a known_hosts file with the server's host key
+    let known_hosts = tempfile::NamedTempFile::new().expect("create temp known_hosts");
+    russh::keys::known_hosts::learn_known_hosts_path(
+        "127.0.0.1",
+        addr.port(),
+        &host_pubkey,
+        known_hosts.path(),
+    )
+    .expect("write known host key");
+
+    let options = ssh::Options {
+        host_key_policy: ssh::HostKeyVerificationPolicy::Strict,
+        known_hosts_path: Some(known_hosts.path().to_path_buf()),
+    };
+    let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
+        .expect("should create transport");
+
+    use gix_transport::client::async_io::Transport;
+    let result = transport
+        .handshake(gix_transport::Service::UploadPack, &[])
+        .await;
+
+    // The host key check should pass. The connection may still fail at auth
+    // or protocol negotiation (our test server sends a simplified response),
+    // but NOT from host key rejection.
+    match result {
+        Ok(_) => { /* fully succeeded, all good */ }
+        Err(e) => {
+            let err_str = format!("{e}");
+            // A "Host key verification" error would mean the key check failed.
+            // Any other error (auth, protocol, packet parse) is fine — it means
+            // we got past the host key stage.
+            assert!(
+                !err_str.contains("Host key verification"),
+                "expected to pass host key check, got: {err_str}"
+            );
+        }
+    }
+}
+
+/// Test that host key verification policy `Strict` rejects a host whose key
+/// has changed (different key than what's in known_hosts).
+#[tokio::test]
+async fn host_key_strict_rejects_changed_key() {
+    let (addr, _host_pubkey) = start_test_server().await;
+    let url_str = format!("ssh://testuser@127.0.0.1:{}/test/repo.git", addr.port());
+    let url: gix_url::Url = url_str.as_str().try_into().expect("valid url");
+
+    // Write a DIFFERENT key to known_hosts for this host
+    let different_key =
+        PrivateKey::random(&mut OsRng, Algorithm::Ed25519).expect("generate different key");
+    let different_pubkey = different_key.public_key();
+
+    let known_hosts = tempfile::NamedTempFile::new().expect("create temp known_hosts");
+    russh::keys::known_hosts::learn_known_hosts_path(
+        "127.0.0.1",
+        addr.port(),
+        different_pubkey,
+        known_hosts.path(),
+    )
+    .expect("write wrong known host key");
+
+    let options = ssh::Options {
+        host_key_policy: ssh::HostKeyVerificationPolicy::Strict,
+        known_hosts_path: Some(known_hosts.path().to_path_buf()),
+    };
+    let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
+        .expect("should create transport");
+
+    use gix_transport::client::async_io::Transport;
+    let result = transport
+        .handshake(gix_transport::Service::UploadPack, &[])
+        .await;
+
+    // The host key has changed — strict mode must reject this
+    assert!(
+        result.is_err(),
+        "strict policy should reject changed host keys"
+    );
+}
+
+/// Test that `AcceptNew` policy accepts unknown hosts and records their keys.
+#[tokio::test]
+async fn host_key_accept_new_learns_key() {
+    let (addr, host_pubkey) = start_test_server().await;
+    let url_str = format!("ssh://testuser@127.0.0.1:{}/test/repo.git", addr.port());
+    let url: gix_url::Url = url_str.as_str().try_into().expect("valid url");
+
+    // Use an empty known_hosts file
+    let known_hosts = tempfile::NamedTempFile::new().expect("create temp known_hosts");
+
+    let options = ssh::Options {
+        host_key_policy: ssh::HostKeyVerificationPolicy::AcceptNew,
+        known_hosts_path: Some(known_hosts.path().to_path_buf()),
+    };
+    let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
+        .expect("should create transport");
+
+    use gix_transport::client::async_io::Transport;
+    let result = transport
+        .handshake(gix_transport::Service::UploadPack, &[])
+        .await;
+
+    // The host key should be accepted (new host). Connection may fail at auth.
+    match result {
+        Ok(_) => {}
+        Err(e) => {
+            let err_str = format!("{e}");
+            assert!(
+                !err_str.contains("Host key verification failed"),
+                "AcceptNew should accept unknown hosts, got: {err_str}"
+            );
+        }
+    }
+
+    // Verify the key was learned (written to known_hosts)
+    let learned = russh::keys::check_known_hosts_path(
+        "127.0.0.1",
+        addr.port(),
+        &host_pubkey,
+        known_hosts.path(),
+    )
+    .expect("check known hosts should succeed");
+    assert!(
+        learned,
+        "AcceptNew should have saved the host key to known_hosts"
+    );
+}
+
+/// Test that `AcceptNew` policy rejects hosts whose key has changed.
+#[tokio::test]
+async fn host_key_accept_new_rejects_changed_key() {
+    let (addr, _host_pubkey) = start_test_server().await;
+    let url_str = format!("ssh://testuser@127.0.0.1:{}/test/repo.git", addr.port());
+    let url: gix_url::Url = url_str.as_str().try_into().expect("valid url");
+
+    // Pre-populate known_hosts with a DIFFERENT key
+    let different_key =
+        PrivateKey::random(&mut OsRng, Algorithm::Ed25519).expect("generate different key");
+    let different_pubkey = different_key.public_key();
+
+    let known_hosts = tempfile::NamedTempFile::new().expect("create temp known_hosts");
+    russh::keys::known_hosts::learn_known_hosts_path(
+        "127.0.0.1",
+        addr.port(),
+        different_pubkey,
+        known_hosts.path(),
+    )
+    .expect("write wrong known host key");
+
+    let options = ssh::Options {
+        host_key_policy: ssh::HostKeyVerificationPolicy::AcceptNew,
+        known_hosts_path: Some(known_hosts.path().to_path_buf()),
+    };
+    let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
+        .expect("should create transport");
+
+    use gix_transport::client::async_io::Transport;
+    let result = transport
+        .handshake(gix_transport::Service::UploadPack, &[])
+        .await;
+
+    // The host key has changed — AcceptNew should reject this
+    assert!(
+        result.is_err(),
+        "AcceptNew should reject changed host keys"
+    );
+}

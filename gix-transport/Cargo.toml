@@ -64,6 +64,20 @@ async-client = [
     "futures-io",
     "pin-project-lite",
 ]
+## Implies `async-client`, and adds a pure Rust SSH transport using the `russh` crate.
+## This enables connecting to SSH remotes without requiring an external `ssh` binary.
+##
+## **Warning**: this pulls in the `rsa` crate (via `russh` default features) which has had
+## security advisories in the past. Disable `default-features` on `russh` and enable only
+## the algorithms you need if this is a concern.
+async-native-ssh = [
+    "async-client",
+    "dep:russh",
+    "dep:russh-config",
+    "dep:tokio",
+    "dep:tokio-util",
+    "dep:home",
+]
 
 #! ### Other
 ## Data structures implement `serde::Serialize` and `serde::Deserialize`.
@@ -83,6 +97,11 @@ required-features = ["http-client-curl", "http-client-insecure-credentials", "ma
 name = "async-transport"
 path = "tests/async-transport.rs"
 required-features = ["async-client"]
+
+[[test]]
+name = "async-transport-native-ssh"
+path = "tests/async-transport-native-ssh.rs"
+required-features = ["async-native-ssh"]
 
 [dependencies]
 gix-command = { version = "^0.8.0", path = "../gix-command" }
@@ -123,6 +142,13 @@ reqwest = { version = "0.13.2", optional = true, default-features = false, featu
 ## where the TCP stream is created using this crate.
 async-std = { version = "1.12.0", optional = true }
 
+# for async-native-ssh
+russh = { version = "0.57.1", optional = true, default-features = false, features = ["flate2", "aws-lc-rs"] }
+russh-config = { version = "0.57.0", optional = true }
+tokio = { version = "1.17.0", optional = true, features = ["rt", "net", "sync", "time"] }
+tokio-util = { version = "0.7", optional = true, features = ["compat"] }
+home = { version = "0.5", optional = true }
+
 document-features = { version = "0.2.0", optional = true }
 
 [dev-dependencies]
@@ -133,6 +159,9 @@ gix-hash = { path = "../gix-hash", features = ["sha1"] }
 async-std = { version = "1.9.0", features = ["attributes"] }
 maybe-async = "0.2.6"
 blocking = "1.6.2"
+tokio = { version = "1.17.0", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util"] }
+russh = { version = "0.57.1", default-features = false, features = ["flate2", "aws-lc-rs"] }
+tempfile = "3"
 
 [package.metadata.docs.rs]
 features = ["http-client-curl", "document-features", "serde"]

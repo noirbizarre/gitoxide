@@ -39,8 +39,11 @@ pub(crate) mod connect {
         /// Use `version` to set the desired protocol version to use when connecting, but note that the server may downgrade it.
         pub version: crate::Protocol,
         #[cfg(feature = "blocking-client")]
-        /// Options to use if the scheme of the URL is `ssh`.
+        /// Options to use if the scheme of the URL is `ssh` when using the blocking transport.
         pub ssh: crate::client::blocking_io::ssh::connect::Options,
+        #[cfg(feature = "async-native-ssh")]
+        /// Options for the async native SSH transport (using the `russh` crate).
+        pub native_ssh: crate::client::async_io::ssh::Options,
         /// If `true`, all packetlines received or sent will be passed to the facilities of the `gix-trace` crate.
         pub trace: bool,
     }

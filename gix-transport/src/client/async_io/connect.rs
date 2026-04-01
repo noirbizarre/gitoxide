@@ -37,6 +37,14 @@ pub(crate) mod function {
                     .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?,
                 )
             }
+            #[cfg(feature = "async-native-ssh")]
+            gix_url::Scheme::Ssh => {
+                let ssh_options = options.native_ssh.clone();
+                Box::new(
+                    crate::client::async_io::ssh::connect(url, ssh_options, options.version, options.trace)
+                        .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?,
+                )
+            }
             scheme => return Err(Error::UnsupportedScheme(scheme)),
         })
     }
