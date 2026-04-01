@@ -221,7 +221,6 @@ fn default_key_paths() -> Vec<std::path::PathBuf> {
         ssh_dir.join("id_ed25519"),
         ssh_dir.join("id_ecdsa"),
         ssh_dir.join("id_rsa"),
-        ssh_dir.join("id_dsa"),
     ]
 }
 
