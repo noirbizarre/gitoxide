@@ -135,7 +135,13 @@ pub(super) async fn connect(
 ///
 /// Attempts authentication in the following order:
 /// 1. SSH agent (if available via `SSH_AUTH_SOCK`)
-/// 2. Key files from default locations (~/.ssh/id_ed25519, ~/.ssh/id_ecdsa, ~/.ssh/id_rsa, ~/.ssh/id_dsa)
+/// 2. Key files from default locations (~/.ssh/id_ed25519, ~/.ssh/id_ecdsa, ~/.ssh/id_rsa)
+///
+/// # Limitations
+///
+/// Passphrase-protected key files are not currently supported. If a key file
+/// is encrypted, loading it will fail silently and the next key will be tried.
+/// Users with passphrase-protected keys should use an SSH agent instead.
 async fn try_authenticate(
     session: &mut russh::client::Handle<HostKeyHandler>,
     user: &str,
@@ -187,6 +193,9 @@ async fn try_agent_auth(
 }
 
 /// Attempt authentication using a private key file.
+///
+/// Note: passphrase-protected keys are not supported — `None` is passed
+/// as the passphrase, so encrypted keys will fail to load.
 async fn try_key_file_auth(
     session: &mut russh::client::Handle<HostKeyHandler>,
     user: &str,

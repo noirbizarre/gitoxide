@@ -4,9 +4,13 @@
 //! eliminating the need for an external `ssh` binary. It supports:
 //!
 //! - SSH agent authentication (via `SSH_AUTH_SOCK`)
-//! - Key file authentication (Ed25519, ECDSA, RSA, DSA)
+//! - Key file authentication (Ed25519, ECDSA, RSA)
 //! - SSH config parsing (`~/.ssh/config`) including `ProxyCommand`, hostname aliases, etc.
 //! - Configurable host key verification policies
+//!
+//! # Limitations
+//!
+//! - Passphrase-protected key files are not supported; use an SSH agent instead.
 //!
 //! # Usage
 //!
