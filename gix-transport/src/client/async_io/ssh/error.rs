@@ -12,8 +12,6 @@ pub enum Error {
     ChannelExec { command: String, source: russh::Error },
     #[error("Host key verification failed for '{host}'")]
     HostKeyVerification { host: String },
-    #[error("Failed to parse SSH configuration")]
-    Config(#[source] russh_config::Error),
     #[error("SSH protocol error")]
     Protocol(#[source] russh::Error),
     #[error("The URL '{url}' is not valid for SSH connections")]
