@@ -67,9 +67,8 @@ async-client = [
 ## Implies `async-client`, and adds a pure Rust SSH transport using the `russh` crate.
 ## This enables connecting to SSH remotes without requiring an external `ssh` binary.
 ##
-## **Warning**: this pulls in the `rsa` crate (via `russh` default features) which has had
-## security advisories in the past. Disable `default-features` on `russh` and enable only
-## the algorithms you need if this is a concern.
+## Note: `russh` is configured with `default-features = false` and uses `aws-lc-rs`
+## as the crypto backend. The `rsa` crate is **not** included in this configuration.
 async-native-ssh = [
     "async-client",
     "dep:russh",
