@@ -164,4 +164,4 @@ russh = { version = "0.59.0", default-features = false, features = ["flate2", "a
 tempfile = "3"
 
 [package.metadata.docs.rs]
-features = ["http-client-curl", "document-features", "serde"]
+features = ["http-client-curl", "async-native-ssh", "document-features", "serde"]
