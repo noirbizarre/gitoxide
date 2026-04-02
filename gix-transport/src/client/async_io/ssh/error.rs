@@ -10,8 +10,6 @@ pub enum Error {
     ChannelOpen(#[source] russh::Error),
     #[error("Failed to execute command '{command}' on remote")]
     ChannelExec { command: String, source: russh::Error },
-    #[error("Host key verification failed for '{host}'")]
-    HostKeyVerification { host: String },
     #[error("SSH protocol error")]
     Protocol(#[source] russh::Error),
     #[error("The URL '{url}' is not valid for SSH connections")]
@@ -20,11 +18,6 @@ pub enum Error {
     MissingHost,
     #[error("The repository path '{path}' could be mistaken for a command-line argument")]
     AmbiguousPath { path: bstr::BString },
-    #[error("Failed to read known hosts file at '{path}'")]
-    KnownHosts {
-        path: std::path::PathBuf,
-        source: std::io::Error,
-    },
     #[error("IO error during SSH communication")]
     Io(#[from] std::io::Error),
 }
