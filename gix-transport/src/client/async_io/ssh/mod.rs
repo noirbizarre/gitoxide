@@ -91,6 +91,12 @@ pub fn connect(url: gix_url::Url, options: Options, desired_version: crate::Prot
 }
 
 impl crate::client::TransportWithoutIO for SpawnProcessOnDemand {
+    fn set_identity(&mut self, identity: gix_sec::identity::Account) -> Result<(), crate::client::Error> {
+        self.url
+            .set_user((!identity.username.is_empty()).then_some(identity.username));
+        Ok(())
+    }
+
     fn to_url(&self) -> Cow<'_, BStr> {
         Cow::Owned(self.url.to_bstring())
     }
