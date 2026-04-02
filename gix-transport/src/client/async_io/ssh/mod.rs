@@ -14,8 +14,10 @@
 //!
 //! # Usage
 //!
-//! The transport is selected when `ssh.variant = native` is configured, or can be used
-//! directly via the [`connect()`](crate::client::async_io::ssh::connect()) function.
+//! This transport is used automatically when the `async-native-ssh` feature is enabled
+//! and an SSH URL is encountered. It can also be used directly via the
+//! [`connect()`](crate::client::async_io::ssh::connect()) function.
+//! Requires a `tokio` runtime.
 //!
 //! # Feature Flag
 //!
