@@ -86,7 +86,8 @@ pub(super) async fn connect(
     };
 
     // Authenticate
-    let authenticated = try_authenticate(&mut session, &effective_user).await?;
+    let config_identity_files = ssh_config.host_config.identity_file.as_deref().unwrap_or_default();
+    let authenticated = try_authenticate(&mut session, &effective_user, config_identity_files).await?;
     if !authenticated {
         return Err(Error::Auth {
             user: effective_user.clone(),
@@ -135,7 +136,8 @@ pub(super) async fn connect(
 ///
 /// Attempts authentication in the following order:
 /// 1. SSH agent (if available via `SSH_AUTH_SOCK`)
-/// 2. Key files from default locations (~/.ssh/id_ed25519, ~/.ssh/id_ecdsa, ~/.ssh/id_rsa)
+/// 2. Key files from SSH config (`IdentityFile` directives in `~/.ssh/config`)
+/// 3. Key files from default locations (~/.ssh/id_ed25519, ~/.ssh/id_ecdsa, ~/.ssh/id_rsa)
 ///
 /// # Limitations
 ///
@@ -145,6 +147,7 @@ pub(super) async fn connect(
 async fn try_authenticate(
     session: &mut russh::client::Handle<HostKeyHandler>,
     user: &str,
+    config_identity_files: &[std::path::PathBuf],
 ) -> Result<bool, Error> {
     // Try SSH agent first
     match try_agent_auth(session, user).await {
@@ -152,9 +155,18 @@ async fn try_authenticate(
         Ok(false) | Err(_) => { /* fall through to key files */ }
     }
 
-    // Try key files
-    let key_paths = default_key_paths();
-    for path in &key_paths {
+    // Try identity files from SSH config first, then default key paths.
+    // Deduplicate so that keys appearing in both lists are only tried once.
+    let default_paths = default_key_paths();
+    let mut seen = std::collections::HashSet::new();
+    let key_paths: Vec<&std::path::Path> = config_identity_files
+        .iter()
+        .chain(default_paths.iter())
+        .filter(|p| seen.insert(p.as_path().to_path_buf()))
+        .map(|p| p.as_path())
+        .collect();
+
+    for path in key_paths {
         if path.exists() {
             match try_key_file_auth(session, user, path).await {
                 Ok(true) => return Ok(true),
