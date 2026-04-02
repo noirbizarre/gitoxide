@@ -182,7 +182,7 @@ async fn try_agent_auth(
 
     for identity in identities {
         let result = session
-            .authenticate_publickey_with(user, identity, None, &mut agent)
+            .authenticate_publickey_with(user, identity.public_key().into_owned(), None, &mut agent)
             .await;
         match result {
             Ok(auth_result) if auth_result.success() => return Ok(true),

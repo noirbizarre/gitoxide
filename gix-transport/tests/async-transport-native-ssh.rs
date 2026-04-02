@@ -61,7 +61,7 @@ impl russh::server::Handler for TestServerHandler {
             // Send a minimal git protocol v2 capability advertisement.
             // This is enough to verify the transport layer works.
             let response = b"# service=git-upload-pack\n";
-            session.data(channel, response.to_vec().into())?;
+            session.data(channel, response.to_vec())?;
         }
 
         // Send exit status and close
