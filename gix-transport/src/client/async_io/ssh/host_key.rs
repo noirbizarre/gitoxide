@@ -90,10 +90,12 @@ impl russh::client::Handler for HostKeyHandler {
                         // Host not in known_hosts — strict mode rejects unknown hosts
                         Ok(false)
                     }
-                    Err(russh::keys::Error::KeyChanged { line }) => {
-                        eprintln!(
-                            "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED for {}:{} (known_hosts line {})",
-                            self.host, self.port, line
+                    Err(russh::keys::Error::KeyChanged { line: _line }) => {
+                        gix_features::trace::warn!(
+                            "REMOTE HOST IDENTIFICATION HAS CHANGED for {}:{} (known_hosts line {})",
+                            self.host,
+                            self.port,
+                            _line
                         );
                         Ok(false)
                     }
@@ -108,18 +110,22 @@ impl russh::client::Handler for HostKeyHandler {
                     Ok(true) => Ok(true),
                     Ok(false) => {
                         // Host not in known_hosts — accept and learn the key
-                        if let Err(e) = self.learn_known_hosts(server_public_key) {
-                            eprintln!(
-                                "Warning: failed to save host key for {}:{} to known_hosts: {}",
-                                self.host, self.port, e
+                        if let Err(_e) = self.learn_known_hosts(server_public_key) {
+                            gix_features::trace::warn!(
+                                "failed to save host key for {}:{} to known_hosts: {}",
+                                self.host,
+                                self.port,
+                                _e
                             );
                         }
                         Ok(true)
                     }
-                    Err(russh::keys::Error::KeyChanged { line }) => {
-                        eprintln!(
-                            "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED for {}:{} (known_hosts line {})",
-                            self.host, self.port, line
+                    Err(russh::keys::Error::KeyChanged { line: _line }) => {
+                        gix_features::trace::warn!(
+                            "REMOTE HOST IDENTIFICATION HAS CHANGED for {}:{} (known_hosts line {})",
+                            self.host,
+                            self.port,
+                            _line
                         );
                         Ok(false)
                     }
