@@ -396,6 +396,36 @@ async fn host_key_accept_new_rejects_changed_key() {
     );
 }
 
+/// Test that `AcceptNew` policy rejects connections when the known_hosts file
+/// is unreadable (e.g., pointing to a non-existent directory).
+#[tokio::test]
+async fn host_key_accept_new_rejects_on_unreadable_known_hosts() {
+    let (addr, _host_pubkey) = start_test_server().await;
+    let url_str = format!("ssh://testuser@127.0.0.1:{}/test/repo.git", addr.port());
+    let url: gix_url::Url = url_str.as_str().try_into().expect("valid url");
+
+    // Point to a known_hosts file in a non-existent directory
+    let options = ssh::Options {
+        host_key_policy: ssh::HostKeyVerificationPolicy::AcceptNew,
+        known_hosts_path: Some(std::path::PathBuf::from("/nonexistent/dir/known_hosts")),
+        ..Default::default()
+    };
+    let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
+        .expect("should create transport");
+
+    use gix_transport::client::async_io::Transport;
+    let result = transport
+        .handshake(gix_transport::Service::UploadPack, &[])
+        .await;
+
+    // AcceptNew should reject when known_hosts is unreadable rather than
+    // silently accepting any key.
+    assert!(
+        result.is_err(),
+        "AcceptNew should reject when known_hosts is unreadable"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Transport trait method tests
 // ---------------------------------------------------------------------------
