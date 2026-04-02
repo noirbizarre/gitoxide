@@ -44,7 +44,6 @@ impl crate::IsSpuriousError for Error {
     fn is_spurious(&self) -> bool {
         match self {
             Error::Io(err) => err.is_spurious(),
-            Error::Connect { .. } | Error::Protocol(_) => true,
             _ => false,
         }
     }
