@@ -154,7 +154,10 @@ async fn try_authenticate(
     // Try SSH agent first
     match try_agent_auth(session, user).await {
         Ok(true) => return Ok(true),
-        Ok(false) | Err(_) => { /* fall through to key files */ }
+        Ok(false) => { /* agent available but no identity matched — try key files */ }
+        Err(err) => {
+            gix_trace::debug!("SSH agent authentication unavailable, falling back to key files: {err}");
+        }
     }
 
     // Try identity files from SSH config first, then default key paths.
