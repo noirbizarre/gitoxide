@@ -259,3 +259,93 @@ fn build_service_command(service: crate::Service, url: &gix_url::Url) -> Result<
     })?;
     Ok(format!("{} {quoted_path_str}", service.as_str()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_url(path: &[u8]) -> gix_url::Url {
+        gix_url::Url {
+            scheme: gix_url::Scheme::Ssh,
+            host: Some("example.com".into()),
+            port: None,
+            path: path.into(),
+            ..Default::default()
+        }
+    }
+
+    mod build_service_command_fn {
+        use super::*;
+
+        #[test]
+        fn upload_pack_with_normal_path() {
+            let url = test_url(b"/repo.git");
+            let cmd =
+                build_service_command(crate::Service::UploadPack, &url).expect("valid command");
+            assert_eq!(cmd, "git-upload-pack '/repo.git'");
+        }
+
+        #[test]
+        fn receive_pack_with_normal_path() {
+            let url = test_url(b"/repo.git");
+            let cmd =
+                build_service_command(crate::Service::ReceivePack, &url).expect("valid command");
+            assert_eq!(cmd, "git-receive-pack '/repo.git'");
+        }
+
+        #[test]
+        fn rejects_path_starting_with_dash() {
+            let url = test_url(b"-malicious");
+            let result = build_service_command(crate::Service::UploadPack, &url);
+            assert!(
+                result.is_err(),
+                "paths starting with '-' should be rejected"
+            );
+        }
+
+        #[test]
+        fn path_with_spaces_is_quoted() {
+            let url = test_url(b"/path with spaces/repo.git");
+            let cmd =
+                build_service_command(crate::Service::UploadPack, &url).expect("valid command");
+            assert!(
+                cmd.contains('\''),
+                "path with spaces should be single-quoted: {cmd}"
+            );
+        }
+
+        #[test]
+        fn path_with_single_quotes_is_escaped() {
+            let url = test_url(b"/it's/a/repo.git");
+            let cmd =
+                build_service_command(crate::Service::UploadPack, &url).expect("valid command");
+            // gix_quote::single escapes single quotes, so the raw quote should not appear unescaped
+            assert!(
+                !cmd.contains("'/it's/"),
+                "single quotes in path should be escaped: {cmd}"
+            );
+        }
+    }
+
+    mod default_key_paths_fn {
+        use super::*;
+
+        #[test]
+        fn returns_expected_key_names() {
+            let paths = default_key_paths();
+            if home::home_dir().is_some() {
+                assert_eq!(paths.len(), 3, "should return ed25519, ecdsa, rsa");
+                let names: Vec<_> = paths
+                    .iter()
+                    .filter_map(|p| p.file_name())
+                    .filter_map(|n| n.to_str())
+                    .collect();
+                assert!(names.contains(&"id_ed25519"));
+                assert!(names.contains(&"id_ecdsa"));
+                assert!(names.contains(&"id_rsa"));
+            } else {
+                assert!(paths.is_empty(), "no paths without HOME");
+            }
+        }
+    }
+}
