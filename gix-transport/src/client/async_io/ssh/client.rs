@@ -164,7 +164,7 @@ async fn try_authenticate(
     let key_paths: Vec<&std::path::Path> = config_identity_files
         .iter()
         .chain(default_paths.iter())
-        .filter(|p| seen.insert(p.as_path().to_path_buf()))
+        .filter(|p| seen.insert(p.as_path()))
         .map(std::path::PathBuf::as_path)
         .collect();
 
