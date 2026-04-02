@@ -76,11 +76,7 @@ pub(super) async fn connect(
         let stream = ssh_config
             .stream()
             .await
-            .map_err(|e| {
-                Error::Io(std::io::Error::other(format!(
-                    "SSH config stream failed: {e}"
-                )))
-            })?;
+            .map_err(Error::SshConfig)?;
         russh::client::connect_stream(config, stream, handler)
             .await
             .map_err(|e| Error::Connect {
@@ -191,12 +187,12 @@ async fn try_agent_auth(
 ) -> Result<bool, Error> {
     let mut agent = russh::keys::agent::client::AgentClient::connect_env()
         .await
-        .map_err(|e| Error::Io(std::io::Error::other(format!("SSH agent connection failed: {e}"))))?;
+        .map_err(Error::Agent)?;
 
     let identities = agent
         .request_identities()
         .await
-        .map_err(|e| Error::Io(std::io::Error::other(format!("SSH agent identity request failed: {e}"))))?;
+        .map_err(Error::Agent)?;
 
     for identity in identities {
         let result = session
@@ -220,7 +216,10 @@ async fn try_key_file_auth(
     path: &std::path::Path,
 ) -> Result<bool, Error> {
     let private_key =
-        russh::keys::load_secret_key(path, None).map_err(|e| Error::Io(std::io::Error::other(e)))?;
+        russh::keys::load_secret_key(path, None).map_err(|e| Error::KeyLoad {
+            path: path.to_owned(),
+            source: e,
+        })?;
     let key = russh::keys::PrivateKeyWithHashAlg::new(Arc::new(private_key), None);
     let result = session
         .authenticate_publickey(user, key)

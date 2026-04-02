@@ -18,6 +18,15 @@ pub enum Error {
     MissingHost,
     #[error("The repository path '{path}' could be mistaken for a command-line argument")]
     AmbiguousPath { path: bstr::BString },
+    #[error("Failed to establish SSH config stream")]
+    SshConfig(#[source] russh_config::Error),
+    #[error("SSH agent communication error")]
+    Agent(#[source] russh::keys::Error),
+    #[error("Failed to load SSH key from '{path}'")]
+    KeyLoad {
+        path: std::path::PathBuf,
+        source: russh::keys::Error,
+    },
     #[error("IO error during SSH communication")]
     Io(#[from] std::io::Error),
 }
