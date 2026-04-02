@@ -72,7 +72,7 @@ pub struct SpawnProcessOnDemand {
     ///
     /// This must outlive the channel streams in `connection` — dropping it would
     /// tear down the underlying SSH session.
-    _session: Option<client::SessionHandle>,
+    session_handle: Option<client::SessionHandle>,
 }
 
 /// Create an SSH transport that will lazily connect to the given URL.
@@ -100,7 +100,7 @@ pub fn connect(url: gix_url::Url, options: Options, desired_version: crate::Prot
         options,
         trace,
         connection: None,
-        _session: None,
+        session_handle: None,
     })
 }
 
@@ -147,7 +147,7 @@ impl crate::client::async_io::Transport for SpawnProcessOnDemand {
         .await
         .map_err(|e| crate::client::Error::Io(std::io::Error::other(e)))?;
 
-        self._session = Some(session);
+        self.session_handle = Some(session);
         self.connection = Some(connection);
         self.connection
             .as_mut()
