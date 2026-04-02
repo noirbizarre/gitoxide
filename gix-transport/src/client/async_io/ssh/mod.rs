@@ -58,8 +58,13 @@ pub struct SpawnProcessOnDemand {
     desired_version: crate::Protocol,
     options: Options,
     trace: bool,
-    /// The inner connection, established lazily on first `handshake()` call.
-    connection: Option<client::SshConnection>,
+    /// The inner git protocol connection, established lazily on first `handshake()` call.
+    connection: Option<client::SshGitConnection>,
+    /// The SSH session handle, kept alive for the duration of the connection.
+    ///
+    /// This must outlive the channel streams in `connection` — dropping it would
+    /// tear down the underlying SSH session.
+    _session: Option<client::SessionHandle>,
 }
 
 /// Create an SSH transport that will lazily connect to the given URL.
@@ -87,6 +92,7 @@ pub fn connect(url: gix_url::Url, options: Options, desired_version: crate::Prot
         options,
         trace,
         connection: None,
+        _session: None,
     })
 }
 
@@ -122,7 +128,7 @@ impl crate::client::async_io::Transport for SpawnProcessOnDemand {
         service: crate::Service,
         extra_parameters: &'a [(&'a str, Option<&'a str>)],
     ) -> Result<crate::client::async_io::SetServiceResponse<'_>, crate::client::Error> {
-        let connection = client::connect(
+        let (connection, session) = client::connect(
             &self.url,
             service,
             self.desired_version,
@@ -133,6 +139,7 @@ impl crate::client::async_io::Transport for SpawnProcessOnDemand {
         .await
         .map_err(|e| crate::client::Error::Io(std::io::Error::other(e)))?;
 
+        self._session = Some(session);
         self.connection = Some(connection);
         self.connection
             .as_mut()

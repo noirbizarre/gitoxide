@@ -14,7 +14,10 @@ type CompatRead = tokio_util::compat::Compat<tokio::io::ReadHalf<russh::ChannelS
 type CompatWrite = tokio_util::compat::Compat<tokio::io::WriteHalf<russh::ChannelStream<russh::client::Msg>>>;
 
 /// The inner `git::Connection` type used once the SSH session is established.
-pub(super) type SshConnection = crate::client::git::async_io::Connection<CompatRead, CompatWrite>;
+pub(super) type SshGitConnection = crate::client::git::async_io::Connection<CompatRead, CompatWrite>;
+
+/// Type alias for the russh session handle.
+pub(super) type SessionHandle = russh::client::Handle<HostKeyHandler>;
 
 /// Establish an SSH connection and return a `git::Connection` ready for the git protocol.
 ///
@@ -23,7 +26,8 @@ pub(super) type SshConnection = crate::client::git::async_io::Connection<CompatR
 /// 2. Connects via TCP (or ProxyCommand if configured in SSH config)
 /// 3. Authenticates using the SSH agent, then falls back to key files
 /// 4. Opens a session channel and executes the given git service command
-/// 5. Returns a `git::Connection` wrapping the channel's I/O streams
+/// 5. Returns a `git::Connection` wrapping the channel's I/O streams, along with
+///    the SSH session handle to keep the session alive.
 pub(super) async fn connect(
     url: &gix_url::Url,
     service: crate::Service,
@@ -31,7 +35,7 @@ pub(super) async fn connect(
     host_key_policy: HostKeyVerificationPolicy,
     known_hosts_path: Option<std::path::PathBuf>,
     trace: bool,
-) -> Result<SshConnection, Error> {
+) -> Result<(SshGitConnection, SessionHandle), Error> {
     let host = url.host().ok_or(Error::MissingHost)?;
 
     // Parse SSH config for this host (falls back to defaults if ~/.ssh/config is missing)
@@ -120,7 +124,7 @@ pub(super) async fn connect(
     let custom_url: BString = url.to_bstring();
 
     // Create a git::Connection using ConnectMode::Process (SSH behaves like a spawned process)
-    Ok(crate::client::git::async_io::Connection::new(
+    let git_connection = crate::client::git::async_io::Connection::new(
         read,
         write,
         desired_version,
@@ -129,7 +133,9 @@ pub(super) async fn connect(
         crate::client::git::ConnectMode::Process,
         trace,
     )
-    .custom_url(Some(custom_url)))
+    .custom_url(Some(custom_url));
+
+    Ok((git_connection, session))
 }
 
 /// Try to authenticate with the SSH server.
