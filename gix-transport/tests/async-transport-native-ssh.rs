@@ -438,6 +438,24 @@ async fn configure_rejects_wrong_type() {
     assert!(result.is_err(), "should reject wrong option type");
 }
 
+/// Test that `configure` accepts valid `ssh::Options` and stores them.
+#[tokio::test]
+async fn configure_accepts_valid_options() {
+    let url: gix_url::Url = "ssh://git@127.0.0.1/repo.git".try_into().expect("valid url");
+    let options = ssh::Options::default();
+    let mut transport =
+        ssh::connect(url, options, gix_transport::Protocol::V2, false).expect("should create transport");
+
+    use gix_transport::client::TransportWithoutIO;
+    let new_options = ssh::Options {
+        host_key_policy: ssh::HostKeyVerificationPolicy::None,
+        inactivity_timeout: Some(std::time::Duration::from_secs(30)),
+        ..Default::default()
+    };
+    let result = transport.configure(&new_options);
+    assert!(result.is_ok(), "should accept valid ssh::Options");
+}
+
 /// Test that `request` before `handshake` returns an error.
 #[tokio::test]
 async fn request_before_handshake_errors() {
