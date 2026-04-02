@@ -129,10 +129,17 @@ impl russh::client::Handler for HostKeyHandler {
                         );
                         Ok(false)
                     }
-                    Err(_) => {
-                        // Other errors — still accept in accept-new mode
-                        // (e.g., no home dir means we can't check known_hosts)
-                        Ok(true)
+                    Err(_e) => {
+                        // Other errors (e.g., IO error, permission denied) — reject
+                        // to avoid silently bypassing verification when known_hosts
+                        // is unreadable or corrupted.
+                        gix_features::trace::warn!(
+                            "failed to check known_hosts for {}:{}: {}, rejecting connection",
+                            self.host,
+                            self.port,
+                            _e
+                        );
+                        Ok(false)
                     }
                 }
             }
