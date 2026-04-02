@@ -161,7 +161,7 @@ async fn try_authenticate(
         Ok(true) => return Ok(true),
         Ok(false) => { /* agent available but no identity matched — try key files */ }
         Err(_err) => {
-            gix_trace::debug!("SSH agent authentication unavailable, falling back to key files: {_err}");
+            gix_features::trace::debug!("SSH agent authentication unavailable, falling back to key files: {_err}");
         }
     }
 

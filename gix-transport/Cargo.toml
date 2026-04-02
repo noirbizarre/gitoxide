@@ -111,7 +111,6 @@ gix-sec = { version = "^0.13.2", path = "../gix-sec" }
 gix-packetline = { version = "^0.21.2", path = "../gix-packetline" }
 gix-credentials = { version = "^0.37.1", path = "../gix-credentials", optional = true }
 gix-quote = { version = "^0.7.0", path = "../gix-quote" }
-gix-trace = { version = "^0.1.18", path = "../gix-trace" }
 
 serde = { version = "1.0.114", optional = true, default-features = false, features = [
     "std",
