@@ -389,3 +389,77 @@ async fn host_key_accept_new_rejects_changed_key() {
         "AcceptNew should reject changed host keys"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Transport trait method tests
+// ---------------------------------------------------------------------------
+
+/// Test that `set_identity` updates the URL user.
+#[tokio::test]
+async fn set_identity_updates_url_user() {
+    let url: gix_url::Url = "ssh://git@127.0.0.1/repo.git".try_into().expect("valid url");
+    let options = ssh::Options::default();
+    let mut transport =
+        ssh::connect(url, options, gix_transport::Protocol::V2, false).expect("should create transport");
+
+    use gix_transport::client::TransportWithoutIO;
+    transport
+        .set_identity(gix_sec::identity::Account {
+            username: "newuser".into(),
+            password: String::new(),
+            oauth_refresh_token: None,
+        })
+        .expect("set_identity should succeed");
+
+    let url_str = transport.to_url();
+    assert!(
+        url_str.to_string().contains("newuser"),
+        "URL should contain new username, got: {url_str}"
+    );
+}
+
+/// Test that `configure` rejects wrong option types.
+#[tokio::test]
+async fn configure_rejects_wrong_type() {
+    let url: gix_url::Url = "ssh://git@127.0.0.1/repo.git".try_into().expect("valid url");
+    let options = ssh::Options::default();
+    let mut transport =
+        ssh::connect(url, options, gix_transport::Protocol::V2, false).expect("should create transport");
+
+    use gix_transport::client::TransportWithoutIO;
+    let wrong_options = "not ssh options";
+    let result = transport.configure(&wrong_options);
+    assert!(result.is_err(), "should reject wrong option type");
+}
+
+/// Test that `request` before `handshake` returns an error.
+#[tokio::test]
+async fn request_before_handshake_errors() {
+    let url: gix_url::Url = "ssh://git@127.0.0.1/repo.git".try_into().expect("valid url");
+    let options = ssh::Options::default();
+    let mut transport =
+        ssh::connect(url, options, gix_transport::Protocol::V2, false).expect("should create transport");
+
+    use gix_transport::client::async_io::Transport;
+    let result = transport.request(
+        gix_transport::client::WriteMode::Binary,
+        gix_transport::client::MessageKind::Flush,
+        false,
+    );
+    assert!(result.is_err(), "request before handshake should fail");
+}
+
+/// Test that `connection_persists_across_multiple_requests` returns true.
+#[tokio::test]
+async fn connection_persists() {
+    let url: gix_url::Url = "ssh://git@127.0.0.1/repo.git".try_into().expect("valid url");
+    let options = ssh::Options::default();
+    let transport =
+        ssh::connect(url, options, gix_transport::Protocol::V2, false).expect("should create transport");
+
+    use gix_transport::client::TransportWithoutIO;
+    assert!(
+        transport.connection_persists_across_multiple_requests(),
+        "SSH connections should persist"
+    );
+}
