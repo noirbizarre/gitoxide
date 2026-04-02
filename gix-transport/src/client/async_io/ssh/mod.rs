@@ -53,6 +53,12 @@ pub struct Options {
     /// This is primarily useful for testing or environments where the
     /// known hosts file is stored in a non-standard location.
     pub known_hosts_path: Option<std::path::PathBuf>,
+    /// An optional inactivity timeout for the SSH connection.
+    ///
+    /// When set, the connection will be closed if no data is received
+    /// for the specified duration. When `None`, no inactivity timeout
+    /// is applied (the `russh` default).
+    pub inactivity_timeout: Option<std::time::Duration>,
 }
 
 /// An SSH transport that lazily establishes the connection on [`handshake()`][crate::client::async_io::Transport::handshake()].
@@ -142,6 +148,7 @@ impl crate::client::async_io::Transport for SpawnProcessOnDemand {
             self.desired_version,
             self.options.host_key_policy.clone(),
             self.options.known_hosts_path.clone(),
+            self.options.inactivity_timeout,
             self.trace,
         )
         .await

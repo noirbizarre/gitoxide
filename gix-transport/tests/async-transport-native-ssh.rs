@@ -157,6 +157,7 @@ async fn host_key_none_accepts_connection() {
     let options = ssh::Options {
         host_key_policy: ssh::HostKeyVerificationPolicy::None,
         known_hosts_path: None,
+        ..Default::default()
     };
     let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
         .expect("should create transport");
@@ -196,6 +197,7 @@ async fn host_key_strict_rejects_unknown() {
     let options = ssh::Options {
         host_key_policy: ssh::HostKeyVerificationPolicy::Strict,
         known_hosts_path: Some(known_hosts.path().to_path_buf()),
+        ..Default::default()
     };
     let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
         .expect("should create transport");
@@ -234,6 +236,7 @@ async fn host_key_strict_accepts_known_host() {
     let options = ssh::Options {
         host_key_policy: ssh::HostKeyVerificationPolicy::Strict,
         known_hosts_path: Some(known_hosts.path().to_path_buf()),
+        ..Default::default()
     };
     let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
         .expect("should create transport");
@@ -286,6 +289,7 @@ async fn host_key_strict_rejects_changed_key() {
     let options = ssh::Options {
         host_key_policy: ssh::HostKeyVerificationPolicy::Strict,
         known_hosts_path: Some(known_hosts.path().to_path_buf()),
+        ..Default::default()
     };
     let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
         .expect("should create transport");
@@ -315,6 +319,7 @@ async fn host_key_accept_new_learns_key() {
     let options = ssh::Options {
         host_key_policy: ssh::HostKeyVerificationPolicy::AcceptNew,
         known_hosts_path: Some(known_hosts.path().to_path_buf()),
+        ..Default::default()
     };
     let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
         .expect("should create transport");
@@ -374,6 +379,7 @@ async fn host_key_accept_new_rejects_changed_key() {
     let options = ssh::Options {
         host_key_policy: ssh::HostKeyVerificationPolicy::AcceptNew,
         known_hosts_path: Some(known_hosts.path().to_path_buf()),
+        ..Default::default()
     };
     let mut transport = ssh::connect(url, options, gix_transport::Protocol::V2, false)
         .expect("should create transport");

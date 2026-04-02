@@ -34,6 +34,7 @@ pub(super) async fn connect(
     desired_version: crate::Protocol,
     host_key_policy: HostKeyVerificationPolicy,
     known_hosts_path: Option<std::path::PathBuf>,
+    inactivity_timeout: Option<std::time::Duration>,
     trace: bool,
 ) -> Result<(SshGitConnection, SessionHandle), Error> {
     let host = url.host().ok_or(Error::MissingHost)?;
@@ -52,7 +53,11 @@ pub(super) async fn connect(
     let effective_port = url.port.unwrap_or_else(|| ssh_config.port());
 
     // Build russh client config
-    let config = Arc::new(russh::client::Config::default());
+    let mut client_config = russh::client::Config::default();
+    if let Some(timeout) = inactivity_timeout {
+        client_config.inactivity_timeout = Some(timeout);
+    }
+    let config = Arc::new(client_config);
 
     // Create handler with host key verification — pass host and port for known_hosts lookup
     let handler = HostKeyHandler::new(host_key_policy, effective_host.clone(), effective_port, known_hosts_path);
