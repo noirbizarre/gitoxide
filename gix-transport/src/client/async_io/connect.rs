@@ -9,6 +9,10 @@ pub(crate) mod function {
     /// This includes connections to
     /// [git daemons][crate::client::git::connect()] only at the moment.
     ///
+    /// When the `async-native-ssh` feature is enabled, `ssh://` URLs are also supported
+    /// via a pure Rust SSH transport (using the `russh` crate). Note that the SSH transport
+    /// requires a `tokio` runtime to be available.
+    ///
     /// Use `options` to further control specifics of the transport resulting from the connection.
     pub async fn connect<Url, E>(url: Url, options: super::Options) -> Result<Box<dyn Transport + Send>, Error>
     where

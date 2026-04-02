@@ -19,6 +19,12 @@
 //! [`connect()`](crate::client::async_io::ssh::connect()) function.
 //! Requires a `tokio` runtime.
 //!
+//! # Panics
+//!
+//! The SSH transport operations (particularly during
+//! [`handshake()`][crate::client::async_io::Transport::handshake()])
+//! will panic if no `tokio` runtime is available, as `russh` requires one internally.
+//!
 //! # Feature Flag
 //!
 //! This module is only available when the `async-native-ssh` feature is enabled.
