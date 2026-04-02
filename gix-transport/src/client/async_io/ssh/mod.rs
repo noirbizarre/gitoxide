@@ -61,13 +61,13 @@ pub struct Options {
     pub inactivity_timeout: Option<std::time::Duration>,
 }
 
-/// An SSH transport that lazily establishes the connection on [`handshake()`][crate::client::async_io::Transport::handshake()].
+/// An async SSH transport that lazily establishes the connection on [`handshake()`][crate::client::async_io::Transport::handshake()].
 ///
 /// This follows the same pattern as the blocking SSH transport (`SpawnProcessOnDemand`):
 /// the SSH connection is not established until the git protocol handshake is initiated,
 /// because the `Service` (upload-pack vs receive-pack) determines which command to
 /// execute on the remote.
-pub struct SpawnProcessOnDemand {
+pub struct SshTransport {
     url: gix_url::Url,
     desired_version: crate::Protocol,
     options: Options,
@@ -91,7 +91,7 @@ pub struct SpawnProcessOnDemand {
 ///
 /// Returns an error if the URL scheme is not SSH or if the host is missing.
 #[allow(clippy::result_large_err)]
-pub fn connect(url: gix_url::Url, options: Options, desired_version: crate::Protocol, trace: bool) -> Result<SpawnProcessOnDemand, Error> {
+pub fn connect(url: gix_url::Url, options: Options, desired_version: crate::Protocol, trace: bool) -> Result<SshTransport, Error> {
     if !matches!(url.scheme, gix_url::Scheme::Ssh) {
         return Err(Error::InvalidUrl {
             url: url.to_bstring(),
@@ -100,7 +100,7 @@ pub fn connect(url: gix_url::Url, options: Options, desired_version: crate::Prot
     if url.host().is_none() {
         return Err(Error::MissingHost);
     }
-    Ok(SpawnProcessOnDemand {
+    Ok(SshTransport {
         url,
         desired_version,
         options,
@@ -110,7 +110,7 @@ pub fn connect(url: gix_url::Url, options: Options, desired_version: crate::Prot
     })
 }
 
-impl crate::client::TransportWithoutIO for SpawnProcessOnDemand {
+impl crate::client::TransportWithoutIO for SshTransport {
     fn set_identity(&mut self, identity: gix_sec::identity::Account) -> Result<(), crate::client::Error> {
         self.url
             .set_user((!identity.username.is_empty()).then_some(identity.username));
@@ -136,7 +136,7 @@ impl crate::client::TransportWithoutIO for SpawnProcessOnDemand {
 }
 
 #[async_trait(?Send)]
-impl crate::client::async_io::Transport for SpawnProcessOnDemand {
+impl crate::client::async_io::Transport for SshTransport {
     async fn handshake<'a>(
         &mut self,
         service: crate::Service,
