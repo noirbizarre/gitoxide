@@ -163,7 +163,7 @@ async fn try_authenticate(
         .iter()
         .chain(default_paths.iter())
         .filter(|p| seen.insert(p.as_path().to_path_buf()))
-        .map(|p| p.as_path())
+        .map(std::path::PathBuf::as_path)
         .collect();
 
     for path in key_paths {
