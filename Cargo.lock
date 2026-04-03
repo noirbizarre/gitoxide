@@ -2930,7 +2930,6 @@ dependencies = [
  "gix-packetline",
  "gix-quote",
  "gix-sec",
- "gix-trace",
  "gix-url",
  "home",
  "maybe-async",

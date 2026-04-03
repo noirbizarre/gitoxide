@@ -106,6 +106,26 @@ async fn start_test_server() -> (SocketAddr, PublicKey) {
 }
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/// Collect the full error source chain into a single string.
+///
+/// This is necessary because the SSH transport wraps errors in
+/// `io::Error::other(e)` → `client::Error::Io(io_err)`, so `Display`
+/// on the outer error only shows `"An IO error occurred…"`.
+/// Walking the source chain reveals the actual SSH error details.
+fn error_chain(err: &dyn std::error::Error) -> String {
+    let mut msgs = vec![err.to_string()];
+    let mut current = err.source();
+    while let Some(src) = current {
+        msgs.push(src.to_string());
+        current = src.source();
+    }
+    msgs.join(": ")
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
@@ -170,14 +190,15 @@ async fn host_key_none_accepts_connection() {
         .handshake(gix_transport::Service::UploadPack, &[])
         .await;
 
-    // We expect an IO error wrapping our auth error, NOT a host key error
+    // We expect either success or a post-host-key error (auth failure or
+    // protocol parse error) — either proves we got past host key verification.
     match result {
-        Ok(_) => { /* If somehow auth succeeded (e.g., SSH agent available), that's fine */ }
+        Ok(_) => { /* If auth succeeded (e.g., SSH agent available), that's fine */ }
         Err(e) => {
-            let err_str = format!("{e}");
+            let chain = error_chain(&e);
             assert!(
-                !err_str.contains("Host key verification failed"),
-                "should not fail on host key with None policy, got: {err_str}"
+                chain.contains("authentication failed") || chain.contains("packet line"),
+                "expected auth or protocol error (proving host key was accepted), got: {chain}"
             );
         }
     }
@@ -252,13 +273,10 @@ async fn host_key_strict_accepts_known_host() {
     match result {
         Ok(_) => { /* fully succeeded, all good */ }
         Err(e) => {
-            let err_str = format!("{e}");
-            // A "Host key verification" error would mean the key check failed.
-            // Any other error (auth, protocol, packet parse) is fine — it means
-            // we got past the host key stage.
+            let chain = error_chain(&e);
             assert!(
-                !err_str.contains("Host key verification"),
-                "expected to pass host key check, got: {err_str}"
+                chain.contains("authentication failed") || chain.contains("packet line"),
+                "expected auth or protocol error (proving host key was accepted), got: {chain}"
             );
         }
     }
@@ -329,14 +347,15 @@ async fn host_key_accept_new_learns_key() {
         .handshake(gix_transport::Service::UploadPack, &[])
         .await;
 
-    // The host key should be accepted (new host). Connection may fail at auth.
+    // The host key should be accepted (new host). Connection may fail at auth
+    // or protocol negotiation, both of which prove host key was accepted.
     match result {
         Ok(_) => {}
         Err(e) => {
-            let err_str = format!("{e}");
+            let chain = error_chain(&e);
             assert!(
-                !err_str.contains("Host key verification failed"),
-                "AcceptNew should accept unknown hosts, got: {err_str}"
+                chain.contains("authentication failed") || chain.contains("packet line"),
+                "AcceptNew should accept unknown hosts (expected auth or protocol error), got: {chain}"
             );
         }
     }
@@ -547,12 +566,12 @@ async fn inactivity_timeout_is_applied() {
     match result {
         Ok(_) => { /* timeout may not fire if everything is fast enough on localhost */ }
         Err(e) => {
-            let err_str = format!("{e}");
             // Any error is acceptable here — the point is that we configured
-            // the timeout without panicking.
+            // the timeout without panicking and the transport processed it.
+            let chain = error_chain(&e);
             assert!(
-                !err_str.is_empty(),
-                "expected a meaningful error message"
+                !chain.is_empty(),
+                "expected a meaningful error chain"
             );
         }
     }
